@@ -124,3 +124,7 @@ with combined:
                                   if k not in ("overall", "evidence", "limitations", "signature")}
         st.download_button("Download results (JSON)", json.dumps(report, indent=2),
                            "docauth_results.json", "application/json")
+        from reports.pdf_report import build_pdf
+        st.download_button("Download report (PDF)",
+                           build_pdf(doc[0] if doc else None, doc[1] if doc else {}, sig, summary),
+                           "docauth_report.pdf", "application/pdf")
