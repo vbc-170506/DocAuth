@@ -16,7 +16,7 @@ def candidate_pairs(points, descriptors, ratio, max_distance, min_separation):
         if best.distance > max_distance or best.distance >= ratio * second.distance:
             continue
         a, b = tuple(points[i]), tuple(points[best.trainIdx])
-        pairs.add((min(a, b), max(a, b)))                    # same direction, no repeats
+        pairs.update({(a, b), (b, a)})                       # keep both directions
     return sorted(pairs)
 
 
@@ -25,14 +25,14 @@ def detect_copy_move(image, ratio=0.75, max_distance=50, min_separation=40,
     """PIL image -> dict with 'detected', 'mask', 'matches', 'boxes', 'candidates'."""
     cv2.setRNGSeed(0)                                        # repeatable RANSAC
     gray = np.array(image.convert("L"))
-    orb = cv2.ORB_create(nfeatures=5000, fastThreshold=10)
+    orb = cv2.ORB_create(nfeatures=20000, fastThreshold=10)
     keypoints, descriptors = orb.detectAndCompute(gray, None)
     pairs = []
     if descriptors is not None and len(keypoints) > 4:
         points = np.float32([k.pt for k in keypoints])
         pairs = candidate_pairs(points, descriptors, ratio, max_distance, min_separation)
 
-    matches, remaining = [], list(pairs)
+    matches, moved, remaining = [], [], list(pairs)
     for _ in range(3):                                       # up to 3 copied regions
         if len(remaining) < min_inliers:
             break
@@ -43,8 +43,13 @@ def detect_copy_move(image, ratio=0.75, max_distance=50, min_separation=40,
         if model is None or inliers.sum() < min_inliers:
             break
         keep = inliers.ravel().astype(bool)
-        matches += [p for p, k in zip(remaining, keep) if k]
-        remaining = [p for p, k in zip(remaining, keep) if not k]
+        chosen = [p for p, k in zip(remaining, keep) if k]
+        matches += chosen
+        angle = np.degrees(np.arctan2(model[1, 0], model[0, 0]))
+        if abs(angle) > 15 or abs(np.hypot(model[0, 0], model[1, 0]) - 1) > 0.15:
+            moved += chosen                                  # rotated or resized
+        used = set(chosen) | {(b, a) for a, b in chosen}
+        remaining = [p for p in remaining if p not in used]
 
     mask = np.zeros(gray.shape, np.uint8)
     for pair in matches:
@@ -53,15 +58,19 @@ def detect_copy_move(image, ratio=0.75, max_distance=50, min_separation=40,
     mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8))
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     return {"detected": bool(matches), "mask": mask, "matches": matches,
-            "boxes": [cv2.boundingRect(c) for c in contours], "candidates": len(pairs)}
+            "boxes": [cv2.boundingRect(c) for c in contours], "candidates": len(pairs) // 2, "moved": moved}
 
 
 def draw_result(image, result):
     out = np.array(image.convert("RGB"))
+    moved = set(result["moved"])
     for a, b in result["matches"]:
         cv2.line(out, (int(a[0]), int(a[1])), (int(b[0]), int(b[1])), (0, 160, 255), 1)
-    for x, y, w, h in result["boxes"]:
-        cv2.rectangle(out, (x, y), (x + w, y + h), (255, 0, 0), 2)
+    for a, b in moved:                       # rotated or resized copies stand out
+        cv2.line(out, (int(a[0]), int(a[1])), (int(b[0]), int(b[1])), (255, 0, 0), 2)
+    if not moved:
+        for x, y, w, h in result["boxes"]:
+            cv2.rectangle(out, (x, y), (x + w, y + h), (255, 0, 0), 2)
     return out
 
 

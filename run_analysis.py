@@ -1,4 +1,4 @@
-"""Usage: python run_analysis.py DOCUMENT [REFERENCE QUESTIONED]"""
+"""Usage: python run_analysis.py DOCUMENT [REFERENCE]"""
 import json
 import sys
 from pathlib import Path
@@ -6,7 +6,7 @@ from pathlib import Path
 from integration.pipeline import analyze
 from preprocessing.image_loader import ImageLoadError
 
-if len(sys.argv) not in (2, 4):
+if len(sys.argv) not in (2, 3):
     raise SystemExit(__doc__)
 try:
     result, _ = analyze(*sys.argv[1:])

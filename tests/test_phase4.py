@@ -29,3 +29,10 @@ def test_metrics():
     mask[:2] = 255
     assert mask_metrics(mask, mask)["iou"] == 1.0
     assert mask_metrics(np.zeros_like(mask), mask)["f1"] == 0.0
+
+
+def test_rotated_copy_with_overlapping_columns():
+    img = texture()
+    img[220:340, 60:180] = np.rot90(img[40:160, 50:170])
+    result = detect_copy_move(Image.fromarray(img))
+    assert result["detected"] and result["moved"]

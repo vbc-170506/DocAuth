@@ -14,7 +14,7 @@ def aggregate(copy_move=None, signature=None):
     suspicious, review = [], []
     if copy_move:
         if copy_move.get("outside_text"):
-            suspicious.append(f"{copy_move['outside_text']} copy-move matches outside text")
+            suspicious.append(f"{copy_move['outside_text']} suspicious copy-move matches")
         if copy_move.get("on_text"):
             review.append(f"{copy_move['on_text']} repeated-text matches")
         if copy_move.get("unclassified"):

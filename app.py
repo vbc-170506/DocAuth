@@ -33,35 +33,26 @@ with st.sidebar:
     st.header("Uploads")
     document = st.file_uploader("Document image", TYPES)
     reference = st.file_uploader("Reference signature", TYPES)
-    questioned = st.file_uploader("Questioned signature", TYPES)
     use_ocr = st.checkbox("Run OCR", value=True)
     run = st.button("Analyse", type="primary")
 
 # Forget old results when the inputs change
-key = (tuple(getattr(f, "file_id", None) for f in (document, reference, questioned)), use_ocr)
+key = (tuple(getattr(f, "file_id", None) for f in (document, reference)), use_ocr)
 if st.session_state.get("key") != key:
     st.session_state.update(key=key, doc=None, sig=None)
 
 if run:
-    if not document and not (reference and questioned):
-        st.warning("Upload a document, or both signatures.")
-    if bool(reference) != bool(questioned):
-        st.warning("Signature verification needs both signatures.")
-    if document:
+    if not document:
+        st.warning("Upload a document.")
+    else:
         try:
-            with st.spinner("Analysing document..."), saved(document) as paths:
-                result, images = analyze(paths[0], use_ocr=use_ocr)
+            files = [document] + ([reference] if reference else [])
+            with st.spinner("Analysing..."), saved(*files) as paths:
+                result, images = analyze(*paths, use_ocr=use_ocr)
             result["input"]["name"] = document.name
-            st.session_state.doc = (result, images)
+            st.session_state.update(doc=(result, images), sig=result["signature"])
         except Exception as exc:
-            st.error(f"Document analysis failed: {exc}")
-    if reference and questioned:
-        try:
-            from modules.signature import compare_signatures
-            with st.spinner("Comparing signatures..."), saved(reference, questioned) as paths:
-                st.session_state.sig = compare_signatures(*paths)
-        except Exception as exc:
-            st.session_state.sig = {"error": str(exc)}
+            st.error(f"Analysis failed: {exc}")
 
 doc, sig = st.session_state.doc, st.session_state.sig
 home, forensic, copy_tab, sign, combined = st.tabs(
@@ -109,7 +100,7 @@ with sign:
     else:
         left, right = st.columns(2)
         left.image(reference, caption="Reference")
-        right.image(questioned, caption="Questioned")
+        right.image(doc[1]["signature_crop"], caption="Cropped from document")
         st.metric("Distance (lower = more alike)", sig["distance"])
         st.write(f"Threshold: {sig['threshold']}. {sig['assessment']}")
         st.warning(sig["warning"])
